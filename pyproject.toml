@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "haiku-you"
+version = "0.1.0"
+description = "A modular, recipe-driven haiku generation system"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { file = "LICENSE" }
+authors = [{ name = "haiku_you contributors" }]
+
+[tool.setuptools.packages.find]
+include = ["haiku_you*"]
