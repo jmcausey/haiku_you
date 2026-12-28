@@ -1,5 +1,12 @@
 # haiku_you
 
+haiku generator scrape data organize
+
+data into word/idea pools data set
+
+to be reused later, maybe
+
+
 A modular haiku-generation system built around two independent recipe systems:
 
 - **Pool recipes** retrieve or process source material and return reusable pool objects.
