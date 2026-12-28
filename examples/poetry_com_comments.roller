@@ -1,0 +1,10 @@
+[roll]
+name = "poetry-com-comments"
+min_token_length = 2
+
+[source]
+type = "request"
+name = "poetry-com-random"
+section = "comments"
+start_after = "Email updates"
+stop_before = "Report Comment"

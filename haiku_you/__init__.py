@@ -3,6 +3,7 @@
 from haiku_you.composition.generator import Haiku, HaikuGenerator
 from haiku_you.composition.recipes import CompositionRecipe, get_composition_recipe
 from haiku_you.pools import Pool, PoolEntry
+from haiku_you.recipes.tokenroll import TokenRollPoolRecipe
 
 __all__ = [
     "CompositionRecipe",
@@ -10,5 +11,6 @@ __all__ = [
     "HaikuGenerator",
     "Pool",
     "PoolEntry",
+    "TokenRollPoolRecipe",
     "get_composition_recipe",
 ]

@@ -1,27 +1,63 @@
-"""Command-line entry point for the initial text-to-haiku pipeline."""
+"""Command-line entry point for TokenRoll-backed haiku generation."""
 
 import argparse
+from pathlib import Path
+
+from tokenroll import TokenRoller, load_rollers
 
 from haiku_you.composition.generator import HaikuGenerator
 from haiku_you.composition.recipes import get_composition_recipe
-from haiku_you.recipes.text import TextFileRecipe
+from haiku_you.recipes.tokenroll import TokenRollPoolRecipe
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build a word pool and generate a haiku.")
-    parser.add_argument("source", help="UTF-8 text file used to build a pool")
+    parser = argparse.ArgumentParser(
+        description="Build pools with TokenRoll and generate haiku."
+    )
+    parser.add_argument(
+        "sources",
+        nargs="+",
+        help="UTF-8 text files or one or more TokenRoll .roller files",
+    )
     parser.add_argument(
         "--recipe",
         default="observational",
         choices=("observational", "ambiguous", "playful"),
         help="composition recipe to apply",
     )
-    parser.add_argument("--pool-id", help="optional name for the generated pool")
+    parser.add_argument("--pool-id", help="optional pool name (for a single source)")
     args = parser.parse_args()
 
-    pool = TextFileRecipe().build(args.source, pool_id=args.pool_id or "source_text")
-    haiku = HaikuGenerator().generate(pool, get_composition_recipe(args.recipe))
-    print(haiku.text)
+    paths = [Path(item) for item in args.sources]
+    roller_paths = [path for path in paths if path.suffix == ".roller"]
+    if roller_paths and len(roller_paths) != len(paths):
+        parser.error("Use either .roller files or text files in one invocation, not both.")
+
+    if roller_paths:
+        rolls = load_rollers(roller_paths)
+    else:
+        rolls = [
+            TokenRoller().roll_text(
+                path.read_text(encoding="utf-8"),
+                name=args.pool_id or path.stem,
+                source=str(path),
+            )
+            for path in paths
+        ]
+
+    adapter = TokenRollPoolRecipe()
+    generator = HaikuGenerator()
+    composition = get_composition_recipe(args.recipe)
+
+    for index, roll in enumerate(rolls):
+        pool_id = args.pool_id if args.pool_id and len(rolls) == 1 else roll.name
+        pool = adapter.build(roll, pool_id=pool_id)
+        haiku = generator.generate(pool, composition)
+        if len(rolls) > 1:
+            print(f"[{pool.pool_id}]")
+        print(haiku.text)
+        if index < len(rolls) - 1:
+            print()
 
 
 if __name__ == "__main__":

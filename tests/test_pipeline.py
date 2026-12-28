@@ -2,10 +2,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tokenroll import TokenRoller
+
 from haiku_you.composition.generator import HaikuGenerator
 from haiku_you.composition.recipes import get_composition_recipe
 from haiku_you.pools import Pool, PoolEntry
 from haiku_you.recipes.text import TextFileRecipe, estimate_syllables
+from haiku_you.recipes.tokenroll import TokenRollPoolRecipe
 
 
 class PoolTests(unittest.TestCase):
@@ -19,7 +22,7 @@ class PoolTests(unittest.TestCase):
         self.assertEqual(restored.entries[0].term, "frost")
         self.assertEqual(restored.entries[0].associations, ["window"])
 
-    def test_text_recipe_extracts_terms_and_associations(self):
+    def test_text_recipe_uses_tokenroll_processing(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "source.txt"
             path.write_text("Frost covers the window. Morning comes.", encoding="utf-8")
@@ -29,6 +32,19 @@ class PoolTests(unittest.TestCase):
         self.assertIn("window", terms)
         frost = next(entry for entry in pool.entries if entry.term == "frost")
         self.assertIn("window", frost.associations)
+
+    def test_tokenroll_adapter_preserves_ideas_and_word_context(self):
+        roll = TokenRoller().roll_text(
+            "Frost covers the window. Morning comes.",
+            name="winter-source",
+            source="fixture",
+        )
+        pool = TokenRollPoolRecipe().build(roll)
+        frost = next(entry for entry in pool.entries if entry.term == "frost")
+        self.assertEqual(pool.pool_id, "winter-source")
+        self.assertEqual(frost.linguistic["syllables_estimate"], 1)
+        self.assertTrue(any("window" in context for context in frost.context))
+        self.assertEqual(pool.metadata["ideas"][0]["text"], "Frost covers the window.")
 
     def test_syllable_estimate_is_available_as_metadata(self):
         self.assertEqual(estimate_syllables("frost"), 1)
