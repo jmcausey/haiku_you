@@ -19,21 +19,21 @@ Python 3.11 or newer:
 python -m pip install -e .
 ```
 
-The package installs TokenRoll directly from its GitHub repository as a dependency.
+This installs the `haiku_you` command and TokenRoll dependency.
 
 ## Quick start: local text
 
 ```bash
-python -m haiku_you examples/source.txt
-python -m haiku_you examples/source.txt --recipe ambiguous
+haiku_you examples/source.txt
+haiku_you examples/source.txt --recipe ambiguous
 ```
 
 ## Use TokenRoll roller files
 
-A `.roller` file defines a source and the extraction settings. You can pass one or more consumer files to haiku_you:
+A `.roller` file defines a source and the extraction settings. Pass one or more consumer files to haiku_you:
 
 ```bash
-python -m haiku_you \
+haiku_you \
   examples/poetry_com_request.roller \
   examples/poetry_com_poem.roller \
   examples/poetry_com_comments.roller
@@ -41,10 +41,10 @@ python -m haiku_you \
 
 The request definition is shared by the poem and comments consumers. TokenRoll fetches the named request once during that invocation, then creates separate TokenRoll objects for the two sections. haiku_you adapts each result into a pool and generates one haiku per pool.
 
-To select a composition style:
+Choose a composition style:
 
 ```bash
-python -m haiku_you \
+haiku_you \
   examples/poetry_com_request.roller \
   examples/poetry_com_poem.roller \
   examples/poetry_com_comments.roller \
@@ -75,8 +75,6 @@ for roll in rolls:
 
 ## Composition recipes
 
-Composition recipes describe poetic behavior independently of source retrieval:
-
 - **observational** — restrained, concrete observation.
 - **ambiguous** — reflective imagery with competing interpretations.
 - **playful** — unexpected associations and semantic displacement.
@@ -85,7 +83,7 @@ The initial generator uses transparent templates. It is an architectural baselin
 
 ## Data and provenance
 
-The TokenRoll adapter preserves token frequency, syllable estimates, associated idea text, source references, and the original idea records in the resulting Pool. The existing Pool serialization contract remains available to downstream composition code.
+The TokenRoll adapter preserves token frequency, syllable estimates, associated idea text, source references, and original idea records in the resulting Pool. The existing Pool serialization contract remains available to downstream composition code.
 
 ## Tests
 
