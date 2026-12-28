@@ -1,5 +1,4 @@
 # haiku_you
-haiku at you -
 
 haiku generator scrape data organize 
 
