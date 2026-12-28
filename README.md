@@ -1,79 +1,94 @@
 # haiku_you
 
-haiku generator scrape data organize
+A modular haiku-generation system built around two independent layers:
 
-data into word/idea pools data set
+- **TokenRoll** retrieves source material and extracts ideas, tokens, frequency, syllable estimates, and source provenance.
+- **haiku_you** adapts that structured material into reusable pools and applies composition recipes to generate haiku.
 
-to be reused later, maybe
+The separation is:
 
+`source material → TokenRoll → haiku_you Pool → composition recipe + generator → haiku`
 
-A modular haiku-generation system built around two independent recipe systems:
+TokenRoll does not compose poetry. haiku_you does not duplicate source retrieval or tokenization.
 
-- **Pool recipes** retrieve or process source material and return reusable pool objects.
-- **Composition recipes** describe how material should be shaped into poetry: direction, sentiment, clarity, imagery, semantic treatment, and structure.
-- **The generator** combines one or more pools with a composition recipe to produce haiku while preserving source provenance.
-
-The central separation is:
-
-`source material → pool recipe → pool → composition recipe + generator → haiku`
-
-A recipe that builds a pool does not need to know how poems are composed. A composition recipe does not need to know where its pool came from.
-
-## Initial implementation
-
-This first version provides:
-
-- A common JSON-serializable pool and entry model.
-- A pool-recipe interface.
-- A local text-file recipe with basic token extraction and sentence-level associations.
-- A composition-recipe model with configurable poetic direction, sentiment, clarity, imagery, semantic treatment, and structure.
-- A deterministic generator that selects pool entries and records their provenance.
-- A small test suite for the complete pipeline.
-
-The initial generator is intentionally modest: its templates demonstrate the architecture, not a claim to solve natural-language composition. More advanced linguistic analysis, semantic ambiguity, syllable-aware composition, and external scrapers can be added behind the same interfaces.
-
-## Quick start
+## Install
 
 Python 3.11 or newer:
 
 ```bash
 python -m pip install -e .
-python -m haiku_you examples/source.txt
-python -m unittest discover -s tests -v
 ```
 
-Choose a composition recipe:
+The package installs TokenRoll directly from its GitHub repository as a dependency.
+
+## Quick start: local text
 
 ```bash
+python -m haiku_you examples/source.txt
 python -m haiku_you examples/source.txt --recipe ambiguous
 ```
 
-## Project concepts
+## Use TokenRoll roller files
 
-### Pool recipes
+A `.roller` file defines a source and the extraction settings. You can pass one or more consumer files to haiku_you:
 
-A pool recipe returns a `Pool` containing reusable `PoolEntry` objects. Entries can include terms, associations, qualities, linguistic metadata, source information, and context.
+```bash
+python -m haiku_you \
+  examples/poetry_com_request.roller \
+  examples/poetry_com_poem.roller \
+  examples/poetry_com_comments.roller
+```
 
-Examples to add over time: web pages, news, weather observations, financial data, literature, dictionaries, and user-provided text.
+The request definition is shared by the poem and comments consumers. TokenRoll fetches the named request once during that invocation, then creates separate TokenRoll objects for the two sections. haiku_you adapts each result into a pool and generates one haiku per pool.
 
-### Composition recipes
+To select a composition style:
 
-A composition recipe is a set of compositional instructions, not merely a fixed three-line template. Its dimensions can include:
+```bash
+python -m haiku_you \
+  examples/poetry_com_request.roller \
+  examples/poetry_com_poem.roller \
+  examples/poetry_com_comments.roller \
+  --recipe playful
+```
 
-- Direction: observational, narrative, reflective, declarative.
-- Sentiment: hopeful, melancholy, detached, ominous, playful.
-- Clarity: literal, ambiguous, obscure.
-- Imagery: concrete, abstract, sensory, metaphorical.
-- Semantic treatment: double meaning, literalization, displacement, misinterpretation.
-- Structure: traditional syllabic forms, free-form, fragmentary.
+## Python API
 
-Composition recipes should be combinable and parameterized. The generator is responsible for applying those instructions to pool material.
+```python
+from tokenroll import load_rollers
+from haiku_you import HaikuGenerator, TokenRollPoolRecipe, get_composition_recipe
 
-### Design principles
+rolls = load_rollers([
+    "examples/poetry_com_request.roller",
+    "examples/poetry_com_poem.roller",
+    "examples/poetry_com_comments.roller",
+])
 
-1. Pools are reusable data objects and are independent of composition.
-2. Pool and composition recipes are separate extension points.
-3. Source provenance should survive selection and generation.
-4. Linguistic metadata is descriptive evidence, not an unquestionable truth.
-5. Traditional 5-7-5 syllable structure is an optional constraint, not a universal requirement.
-6. Start with transparent, testable behavior; add sophisticated language processing as separate components.
+adapter = TokenRollPoolRecipe()
+generator = HaikuGenerator()
+recipe = get_composition_recipe("observational")
+
+for roll in rolls:
+    pool = adapter.build(roll)
+    haiku = generator.generate(pool, recipe)
+    print(haiku.text)
+```
+
+## Composition recipes
+
+Composition recipes describe poetic behavior independently of source retrieval:
+
+- **observational** — restrained, concrete observation.
+- **ambiguous** — reflective imagery with competing interpretations.
+- **playful** — unexpected associations and semantic displacement.
+
+The initial generator uses transparent templates. It is an architectural baseline, not a claim to solve natural-language composition.
+
+## Data and provenance
+
+The TokenRoll adapter preserves token frequency, syllable estimates, associated idea text, source references, and the original idea records in the resulting Pool. The existing Pool serialization contract remains available to downstream composition code.
+
+## Tests
+
+```bash
+python -m unittest discover -s tests -v
+```
