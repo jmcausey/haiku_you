@@ -28,6 +28,11 @@ def main() -> None:
     )
     parser.add_argument("--pool-id", help="optional pool name (for a single source)")
     parser.add_argument(
+        "--seed",
+        type=int,
+        help="optional random seed for reproducible selection and variation",
+    )
+    parser.add_argument(
         "--poetic-twist",
         action="store_true",
         help="apply a conservative poetic transformation to the final line",
@@ -52,7 +57,7 @@ def main() -> None:
         ]
 
     adapter = TokenRollPoolRecipe()
-    generator = HaikuGenerator()
+    generator = HaikuGenerator(seed=args.seed)
     composition = get_composition_recipe(args.recipe)
 
     printed_urls: set[str] = set()

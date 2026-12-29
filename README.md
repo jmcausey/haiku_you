@@ -51,6 +51,20 @@ haiku_you \
   --recipe playful
 ```
 
+## Source-aware selection and variation
+
+The generator now selects words using weighted random sampling without replacement. Recipe qualities, source frequency, the number of idea relationships, and the amount of source context all influence selection. Common grammatical function words (such as "the", "and", and "of") are avoided when at least three substantive words are available.
+
+Associations are also varied rather than always taking the first item. The composition templates remain unchanged; this update changes which source material fills them, not the template language itself.
+
+By default, runs vary. Supply `--seed` when you want a repeatable result:
+
+```bash
+haiku_you --recipe playful --seed 42 examples/poetry_com_request.roller examples/poetry_com_poem.roller
+```
+
+The same source, recipe, and seed reproduce the same output. Different seeds allow different selections.
+
 ## Poetic twist
 
 The optional `--poetic-twist` flag applies a separate, conservative language transformation after composition:
@@ -84,7 +98,7 @@ rolls = load_rollers([
 ])
 
 adapter = TokenRollPoolRecipe()
-generator = HaikuGenerator()
+generator = HaikuGenerator(seed=42)
 recipe = get_composition_recipe("ambiguous")
 
 for roll in rolls:
@@ -100,7 +114,7 @@ for roll in rolls:
 - **ambiguous** — reflective imagery with competing interpretations.
 - **playful** — unexpected associations and semantic displacement.
 
-The initial generator uses transparent templates. It is an architectural baseline, not a claim to solve natural-language composition.
+The generator uses transparent templates. It is an evolving composition system, not a claim to solve natural-language composition.
 
 ## Data and provenance
 
