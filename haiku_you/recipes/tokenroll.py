@@ -46,6 +46,7 @@ class TokenRollPoolRecipe(PoolRecipe):
                         "recipe": self.name,
                         "tokenroll": source.name,
                         "sources": list(source.sources),
+                        "url": source.url,
                     },
                     associations=related,
                     linguistic={
@@ -65,6 +66,7 @@ class TokenRollPoolRecipe(PoolRecipe):
                 "tokenroll_name": source.name,
                 "tokenroll_schema_version": source.schema_version,
                 "tokenroll_sources": list(source.sources),
+                "tokenroll_url": source.url,
                 "tokenroll_metadata": dict(source.metadata),
                 "ideas": [
                     {

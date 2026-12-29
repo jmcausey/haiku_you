@@ -30,7 +30,7 @@ haiku_you examples/source.txt --recipe ambiguous
 
 ## Use TokenRoll roller files
 
-A `.roller` file defines a source and the extraction settings. Pass one or more consumer files to haiku_you:
+A `.roller` request can be shared by any number of consumer rollers. Pass the request and consumers together:
 
 ```bash
 haiku_you \
@@ -39,7 +39,17 @@ haiku_you \
   examples/poetry_com_comments.roller
 ```
 
-The request definition is shared by the poem and comments consumers. TokenRoll fetches the named request once during that invocation, then creates separate TokenRoll objects for the two sections. haiku_you adapts each result into a pool and generates one haiku per pool.
+The request is fetched once. haiku_you prints the final scraped URL once, followed by the generated responses. Consumer names are omitted so the output is suitable for piping or saving as a clean text response.
+
+For example, the output shape is:
+
+```text
+https://www.poetry.com/random.php
+
+first generated response
+
+second generated response
+```
 
 Choose a composition style:
 
@@ -70,6 +80,7 @@ recipe = get_composition_recipe("observational")
 for roll in rolls:
     pool = adapter.build(roll)
     haiku = generator.generate(pool, recipe)
+    print(roll.url)
     print(haiku.text)
 ```
 
@@ -83,7 +94,7 @@ The initial generator uses transparent templates. It is an architectural baselin
 
 ## Data and provenance
 
-The TokenRoll adapter preserves token frequency, syllable estimates, associated idea text, source references, and original idea records in the resulting Pool. The existing Pool serialization contract remains available to downstream composition code.
+The TokenRoll adapter preserves token frequency, syllable estimates, associated idea text, source references, and original idea records in the resulting Pool. The final scraped URL is retained as `tokenroll_url` in pool metadata and on each entry's source record.
 
 ## Tests
 

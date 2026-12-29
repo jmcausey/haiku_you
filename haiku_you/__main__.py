@@ -49,15 +49,20 @@ def main() -> None:
     generator = HaikuGenerator()
     composition = get_composition_recipe(args.recipe)
 
+    printed_urls: set[str] = set()
     for index, roll in enumerate(rolls):
         pool_id = args.pool_id if args.pool_id and len(rolls) == 1 else roll.name
         pool = adapter.build(roll, pool_id=pool_id)
         haiku = generator.generate(pool, composition)
-        if len(rolls) > 1:
-            print(f"[{pool.pool_id}]")
-        print(haiku.text)
-        if index < len(rolls) - 1:
+
+        if roll.url and roll.url not in printed_urls:
+            if index:
+                print()
+            print(roll.url)
+            printed_urls.add(roll.url)
+        elif index:
             print()
+        print(haiku.text)
 
 
 if __name__ == "__main__":
