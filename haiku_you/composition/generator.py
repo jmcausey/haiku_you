@@ -1,4 +1,4 @@
-"""Source-aware, varied generator that combines a Pool and composition recipe."""
+"""Source-aware haiku generation with an optional sound-first search strategy."""
 
 from __future__ import annotations
 
@@ -7,12 +7,11 @@ import random
 from dataclasses import asdict, dataclass
 from typing import Any
 
+from haiku_you.composition.phonetics import SoundProfile, line_resonance, profile_word
 from haiku_you.composition.recipes import CompositionRecipe
 from haiku_you.pools import Pool, PoolEntry
 
 
-# Function words carry grammatical value but usually make weak image-bearing
-# selections when a source provides enough substantive vocabulary.
 _FUNCTION_WORDS = frozenset(
     """
     a about above after again against all am an and any are as at be because
@@ -45,13 +44,7 @@ class Haiku:
 
 
 class HaikuGenerator:
-    """Select source-relevant entries and realize them with transparent templates.
-
-    Selection is weighted rather than fixed: source frequency, idea
-    relationships, recipe qualities, and lexical usefulness influence the
-    odds, while a random generator supplies controlled variation. Pass a seed
-    to reproduce a sequence exactly.
-    """
+    """Generate haiku from a Pool; seeds make randomized searches reproducible."""
 
     def __init__(self, seed: int | None = None) -> None:
         self._random = random.Random(seed)
@@ -59,12 +52,15 @@ class HaikuGenerator:
     def generate(self, pool: Pool, recipe: CompositionRecipe) -> Haiku:
         if len(pool.entries) < 3:
             raise ValueError("A pool needs at least three entries to generate a haiku.")
+        if recipe.name == "phonetic":
+            return self._generate_phonetic(pool, recipe)
+        return self._generate_template(pool, recipe)
 
+    def _generate_template(self, pool: Pool, recipe: CompositionRecipe) -> Haiku:
         selected = self._select_entries(pool.entries, recipe)
         first, second, third = selected
         first_association = self._association(first, second.term)
         second_association = self._association(second, third.term)
-
         if recipe.clarity in {"ambiguous", "oblique"}:
             lines = [
                 f"{first.term} keeps another name",
@@ -83,22 +79,148 @@ class HaikuGenerator:
                 f"{second.term} among {second_association}",
                 f"{third.term} in the still air",
             ]
-
         return Haiku(
             lines=lines,
             pool_id=pool.pool_id,
             composition_recipe=recipe.name,
             source_entries=[entry.to_dict() for entry in selected],
-            instructions={
-                "direction": recipe.direction,
-                "sentiment": recipe.sentiment,
-                "clarity": recipe.clarity,
-                "imagery": recipe.imagery,
-                "semantic_treatment": recipe.semantic_treatment,
-                "structure": recipe.structure,
-                "strength": recipe.strength,
+            instructions=self._recipe_instructions(recipe) | {
                 "selection": "weighted_random_without_replacement",
             },
+        )
+
+    def _generate_phonetic(self, pool: Pool, recipe: CompositionRecipe) -> Haiku:
+        """Search source vocabulary for resonant, non-repeating 5-7-5 lines."""
+        candidates: list[tuple[PoolEntry, SoundProfile]] = []
+        for entry in pool.entries:
+            term = entry.term.strip()
+            if not term or any(char.isspace() for char in term):
+                continue
+            if term.lower() in _FUNCTION_WORDS or len(term) < 3:
+                continue
+            fallback = int(entry.linguistic.get("syllables_estimate", 0) or 0)
+            profile = profile_word(term, fallback)
+            if profile.syllables <= 7:
+                candidates.append((entry, profile))
+        if len(candidates) < 3:
+            raise ValueError("Phonetic composition needs at least three usable source words.")
+
+        best: tuple[float, list[list[tuple[PoolEntry, SoundProfile]]]] | None = None
+        for _ in range(24):
+            used: set[str] = set()
+            poem: list[list[tuple[PoolEntry, SoundProfile]]] = []
+            for target in (5, 7, 5):
+                options = self._line_candidates(candidates, target, used, limit=18)
+                if not options:
+                    poem = []
+                    break
+                poem.append(self._random.choice(options[: min(5, len(options))]))
+                used.update(entry.term.lower() for entry, _ in poem[-1])
+            if len(poem) != 3:
+                continue
+            score = sum(line_resonance([p for _, p in line]) for line in poem)
+            patterns = [
+                tuple(value for _, profile in line for value in profile.stress)
+                for line in poem
+            ]
+            if len(set(patterns)) > 1:
+                score += 0.75
+            endings = [line[-1][1].rhyme for line in poem]
+            if endings[0] and endings[2] and endings[0] == endings[2]:
+                score += 0.35
+            if best is None or score > best[0]:
+                best = (score, poem)
+
+        if best is None:
+            available = sum(profile.syllables for _, profile in candidates)
+            raise ValueError(
+                "Could not form source-only 5-7-5 lines without reusing words. "
+                f"The usable source vocabulary contains {available} estimated syllables; "
+                "provide a larger or more varied source."
+            )
+        score, poem = best
+        selected = [entry for line in poem for entry, _ in line]
+        lines = [" ".join(entry.term for entry, _ in line) for line in poem]
+        return Haiku(
+            lines=lines,
+            pool_id=pool.pool_id,
+            composition_recipe=recipe.name,
+            source_entries=[entry.to_dict() for entry in selected],
+            instructions=self._recipe_instructions(recipe) | {
+                "composition_strategy": "phonetic_candidate_search",
+                "syllable_pattern": [5, 7, 5],
+                "phonetic_score": round(score, 3),
+                "sound_features": [
+                    "lexical_stress", "assonance", "alliteration",
+                    "consonant_texture", "cadence",
+                ],
+                "selection": "source_words_only_without_repetition",
+            },
+        )
+
+    def _line_candidates(
+        self,
+        candidates: list[tuple[PoolEntry, SoundProfile]],
+        target: int,
+        used: set[str],
+        limit: int,
+    ) -> list[list[tuple[PoolEntry, SoundProfile]]]:
+        found: dict[tuple[str, ...], tuple[float, list[tuple[PoolEntry, SoundProfile]]]] = {}
+        visits = 0
+
+        def search(
+            chosen: list[tuple[PoolEntry, SoundProfile]],
+            remaining: int,
+            unavailable: set[str],
+        ) -> None:
+            nonlocal visits
+            visits += 1
+            if visits > 650:
+                return
+            if remaining == 0:
+                key = tuple(entry.term.lower() for entry, _ in chosen)
+                found[key] = (
+                    line_resonance([profile for _, profile in chosen]),
+                    list(chosen),
+                )
+                return
+            options = [
+                pair for pair in candidates
+                if pair[0].term.lower() not in unavailable
+                and pair[1].syllables <= remaining
+            ]
+            if not options:
+                return
+            sample_count = min(10, len(options))
+            sampled: list[tuple[PoolEntry, SoundProfile]] = []
+            for _ in range(sample_count * 2):
+                weights = [1.0 + self._word_weight(entry, profile) for entry, profile in options]
+                picked = self._random.choices(options, weights=weights, k=1)[0]
+                if picked not in sampled:
+                    sampled.append(picked)
+                if len(sampled) == sample_count:
+                    break
+            for pair in sampled[:7]:
+                search(
+                    chosen + [pair],
+                    remaining - pair[1].syllables,
+                    unavailable | {pair[0].term.lower()},
+                )
+                if visits > 650:
+                    break
+
+        search([], target, set(used))
+        ranked = sorted(found.values(), key=lambda item: item[0], reverse=True)
+        return [line for _, line in ranked[:limit]]
+
+    @staticmethod
+    def _word_weight(entry: PoolEntry, profile: SoundProfile) -> float:
+        frequency = max(0, int(entry.linguistic.get("frequency", 0) or 0))
+        return (
+            profile.syllables * 0.15
+            + min(math.log1p(frequency), 3.0) * 0.12
+            + len(set(profile.vowels)) * 0.2
+            + len(set(profile.consonants)) * 0.12
         )
 
     def _association(self, entry: PoolEntry, fallback: str) -> str:
@@ -108,24 +230,18 @@ class HaikuGenerator:
             term for term in entry.associations
             if term.lower() not in _FUNCTION_WORDS and len(term) > 2
         ]
-        choices = useful or entry.associations
-        return self._random.choice(choices)
+        return self._random.choice(useful or entry.associations)
 
     def _select_entries(
         self, entries: list[PoolEntry], recipe: CompositionRecipe
     ) -> list[PoolEntry]:
         preferred = {quality.lower() for quality in recipe.preferred_qualities}
-
-        # Exclude grammatical function words when there are enough substantive
-        # candidates. Small or unusual pools still retain a graceful fallback.
         substantive = [
             entry for entry in entries
             if entry.term.lower() not in _FUNCTION_WORDS and len(entry.term) > 2
         ]
-        candidates = substantive if len(substantive) >= 3 else list(entries)
-
-        selected: list[PoolEntry] = []
-        remaining = list(candidates)
+        remaining = list(substantive if len(substantive) >= 3 else entries)
+        selected = []
         while len(selected) < 3:
             weights = [self._weight(entry, preferred) for entry in remaining]
             chosen = self._random.choices(remaining, weights=weights, k=1)[0]
@@ -135,22 +251,26 @@ class HaikuGenerator:
 
     @staticmethod
     def _weight(entry: PoolEntry, preferred: set[str]) -> float:
-        quality_matches = sum(
-            1 for quality in entry.qualities if quality.lower() in preferred
-        )
+        quality_matches = sum(1 for quality in entry.qualities if quality.lower() in preferred)
         frequency = max(0, int(entry.linguistic.get("frequency", 0) or 0))
-        association_count = len(entry.associations)
-        context_count = len(entry.context)
-
-        # Log frequency keeps very common words from overwhelming the pool;
-        # idea relationships and recipe qualities contribute independently.
         weight = (
-            1.0
-            + quality_matches * 3.0
-            + min(association_count, 12) * 0.65
-            + min(context_count, 4) * 0.5
+            1.0 + quality_matches * 3.0
+            + min(len(entry.associations), 12) * 0.65
+            + min(len(entry.context), 4) * 0.5
             + min(math.log1p(frequency), 3.0) * 0.8
         )
         if entry.term.lower() in _FUNCTION_WORDS or len(entry.term) <= 2:
             weight *= 0.05
         return max(weight, 0.01)
+
+    @staticmethod
+    def _recipe_instructions(recipe: CompositionRecipe) -> dict[str, Any]:
+        return {
+            "direction": recipe.direction,
+            "sentiment": recipe.sentiment,
+            "clarity": recipe.clarity,
+            "imagery": recipe.imagery,
+            "semantic_treatment": recipe.semantic_treatment,
+            "structure": recipe.structure,
+            "strength": recipe.strength,
+        }

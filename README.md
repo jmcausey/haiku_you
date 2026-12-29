@@ -19,12 +19,19 @@ Python 3.11 or newer:
 python -m pip install -e .
 ```
 
-This installs the `haiku_you` command and TokenRoll dependency.
+This installs the `haiku_you` command, TokenRoll, and the CMU pronunciation data used for phonetic composition.
 
-## Quick start: local text
+## Quick start
+
+Phonetic composition is the default:
 
 ```bash
 haiku_you examples/source.txt
+```
+
+Earlier compositional approaches remain available:
+
+```bash
 haiku_you examples/source.txt --recipe ambiguous
 ```
 
@@ -39,57 +46,39 @@ haiku_you \
   examples/poetry_com_comments.roller
 ```
 
-The request is fetched once. haiku_you prints the final scraped URL once, followed by the generated responses. Consumer names are omitted so the output is suitable for piping or saving as a clean text response.
+The request is fetched once. haiku_you prints the final scraped URL once, followed by the generated responses.
 
-Choose a composition style:
+## Phonetic composition
 
-```bash
-haiku_you \
-  examples/poetry_com_request.roller \
-  examples/poetry_com_poem.roller \
-  examples/poetry_com_comments.roller \
-  --recipe playful
-```
+The `phonetic` recipe is the default. It treats the source as a sound corpus rather than a semantic outline:
 
-## Source-aware selection and variation
+- Source words are the vocabulary boundary; the composer does not invent connective language.
+- Candidate lines are assembled to a 5-7-5 syllable pattern.
+- CMU pronunciations provide syllable counts and lexical stress where available.
+- Candidate scoring considers stress cadence, assonance, alliteration, consonant texture, and rhyme.
+- Candidate poems are searched and scored; `--seed` makes a run reproducible.
+- Meaning is deliberately not a primary optimization target.
 
-The generator now selects words using weighted random sampling without replacement. Recipe qualities, source frequency, the number of idea relationships, and the amount of source context all influence selection. Common grammatical function words (such as "the", "and", and "of") are avoided when at least three substantive words are available.
+Unrecognized words use TokenRoll's syllable estimate, with a spelling-based fallback when necessary. Pronunciation analysis is English-oriented.
 
-Associations are also varied rather than always taking the first item. The composition templates remain unchanged; this update changes which source material fills them, not the template language itself.
-
-By default, runs vary. Supply `--seed` when you want a repeatable result:
+Try repeatable and varied runs:
 
 ```bash
-haiku_you --recipe playful --seed 42 examples/poetry_com_request.roller examples/poetry_com_poem.roller
+haiku_you --seed 42 examples/poetry_com_request.roller examples/poetry_com_poem.roller
+haiku_you --seed 43 examples/poetry_com_request.roller examples/poetry_com_poem.roller
 ```
 
-The same source, recipe, and seed reproduce the same output. Different seeds allow different selections.
+The older `observational`, `ambiguous`, and `playful` recipes remain available as template-based approaches.
 
 ## Poetic twist
 
-The optional `--poetic-twist` flag applies a separate, conservative language transformation after composition:
-
-```bash
-haiku_you --recipe ambiguous --poetic-twist \
-  examples/poetry_com_request.roller \
-  examples/poetry_com_poem.roller \
-  examples/poetry_com_comments.roller
-```
-
-The first rule recognizes an ending such as `day remembers the and` and turns it into `day remembers the end`. It only examines the final word of the final line, preserves punctuation and capitalization, and leaves nonmatching text unchanged. The original Haiku object is not modified; the transformed copy records whether a twist was applied in its `instructions` metadata.
-
-This is an initial rule-based experiment, not a general spelling corrector or semantic rewriting system. Additional near-word and sound-based transformations can be added as independently tested rules.
+The optional `--poetic-twist` flag applies a separate, conservative language transformation after composition. It is independent of phonetic composition.
 
 ## Python API
 
 ```python
 from tokenroll import load_rollers
-from haiku_you import (
-    HaikuGenerator,
-    TokenRollPoolRecipe,
-    get_composition_recipe,
-    twist_haiku,
-)
+from haiku_you import HaikuGenerator, TokenRollPoolRecipe, get_composition_recipe
 
 rolls = load_rollers([
     "examples/poetry_com_request.roller",
@@ -99,22 +88,20 @@ rolls = load_rollers([
 
 adapter = TokenRollPoolRecipe()
 generator = HaikuGenerator(seed=42)
-recipe = get_composition_recipe("ambiguous")
+recipe = get_composition_recipe("phonetic")
 
 for roll in rolls:
     pool = adapter.build(roll)
     haiku = generator.generate(pool, recipe)
-    haiku = twist_haiku(haiku)
     print(haiku.text)
 ```
 
 ## Composition recipes
 
+- **phonetic** — source-only sound composition, 5-7-5 cadence, stress, assonance, alliteration, and consonant texture.
 - **observational** — restrained, concrete observation.
 - **ambiguous** — reflective imagery with competing interpretations.
 - **playful** — unexpected associations and semantic displacement.
-
-The generator uses transparent templates. It is an evolving composition system, not a claim to solve natural-language composition.
 
 ## Data and provenance
 

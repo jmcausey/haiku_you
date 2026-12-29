@@ -12,29 +12,17 @@ from haiku_you.recipes.tokenroll import TokenRollPoolRecipe
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Build pools with TokenRoll and generate haiku."
-    )
+    parser = argparse.ArgumentParser(description="Build pools with TokenRoll and generate haiku.")
+    parser.add_argument("sources", nargs="+", help="UTF-8 text files or TokenRoll .roller files")
     parser.add_argument(
-        "sources",
-        nargs="+",
-        help="UTF-8 text files or one or more TokenRoll .roller files",
-    )
-    parser.add_argument(
-        "--recipe",
-        default="observational",
-        choices=("observational", "ambiguous", "playful"),
-        help="composition recipe to apply",
+        "--recipe", default="phonetic",
+        choices=("phonetic", "observational", "ambiguous", "playful"),
+        help="composition recipe to apply (default: phonetic)",
     )
     parser.add_argument("--pool-id", help="optional pool name (for a single source)")
+    parser.add_argument("--seed", type=int, help="optional random seed for reproducible output")
     parser.add_argument(
-        "--seed",
-        type=int,
-        help="optional random seed for reproducible selection and variation",
-    )
-    parser.add_argument(
-        "--poetic-twist",
-        action="store_true",
+        "--poetic-twist", action="store_true",
         help="apply a conservative poetic transformation to the final line",
     )
     args = parser.parse_args()
@@ -43,7 +31,6 @@ def main() -> None:
     roller_paths = [path for path in paths if path.suffix == ".roller"]
     if roller_paths and len(roller_paths) != len(paths):
         parser.error("Use either .roller files or text files in one invocation, not both.")
-
     if roller_paths:
         rolls = load_rollers(roller_paths)
     else:
@@ -59,15 +46,16 @@ def main() -> None:
     adapter = TokenRollPoolRecipe()
     generator = HaikuGenerator(seed=args.seed)
     composition = get_composition_recipe(args.recipe)
-
     printed_urls: set[str] = set()
     for index, roll in enumerate(rolls):
         pool_id = args.pool_id if args.pool_id and len(rolls) == 1 else roll.name
         pool = adapter.build(roll, pool_id=pool_id)
-        haiku = generator.generate(pool, composition)
+        try:
+            haiku = generator.generate(pool, composition)
+        except ValueError as exc:
+            parser.error(f"{roll.name}: {exc}")
         if args.poetic_twist:
             haiku = twist_haiku(haiku)
-
         if roll.url and roll.url not in printed_urls:
             if index:
                 print()

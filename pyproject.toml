@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "haiku-you"
-version = "0.2.4"
+version = "0.3.0"
 description = "A modular, recipe-driven haiku generation system"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -12,6 +12,7 @@ license = { file = "LICENSE" }
 authors = [{ name = "haiku_you contributors" }]
 dependencies = [
     "tokenroll @ git+https://github.com/jmcausey/tokenroll.git@2a48d8e98c3fa75c9ab51aa0e9a03721b8c2e093",
+    "pronouncing>=0.2.0",
 ]
 
 [project.scripts]
