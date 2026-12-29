@@ -65,23 +65,75 @@ def word_resonance(profile: SoundProfile) -> float:
     consonant_variety = len(set(profile.consonants)) / max(1, len(profile.consonants))
     return 1.2 * stress_balance + 0.8 * vowel_variety + 0.5 * consonant_variety
 
+    def _line_candidates(
+        self,
+        candidates: list[tuple[PoolEntry, SoundProfile]],
+        target: int,
+        used: set[str],
+        limit: int,
+    ) -> list[list[tuple[PoolEntry, SoundProfile]]]:
+        """Find valid lines, exploring candidates in weighted random order."""
+        found: dict[
+            tuple[str, ...],
+            tuple[float, list[tuple[PoolEntry, SoundProfile]]],
+        ] = {}
 
-def line_resonance(profiles: list[SoundProfile]) -> float:
-    """Score cadence, alliteration, assonance, and consonant transitions."""
-    if not profiles:
-        return 0.0
-    stresses = [value for profile in profiles for value in profile.stress]
-    transitions = sum(a != b for a, b in zip(stresses, stresses[1:]))
-    cadence = transitions / max(1, len(stresses) - 1)
-    score = 2.0 * (1.0 - abs(cadence - 0.48))
-    for left, right in zip(profiles, profiles[1:]):
-        if left.consonants and right.consonants:
-            if left.consonants[0] == right.consonants[0]:
-                score += 1.15
-        if left.vowels and right.vowels and left.vowels[-1] == right.vowels[0]:
-            score += 0.8
-        if left.rhyme and left.rhyme == right.rhyme:
-            score -= 0.65
-    if len({profile.stress for profile in profiles}) > 1:
-        score += 0.35
-    return score + sum(word_resonance(profile) for profile in profiles) * 0.2
+        # Gather more candidates than the final limit so resonance
+        # scoring has a meaningful selection to rank.
+        candidate_cap = max(limit * 20, 360)
+
+        def search(
+            chosen: list[tuple[PoolEntry, SoundProfile]],
+            remaining: int,
+            unavailable: set[str],
+        ) -> None:
+            if len(found) >= candidate_cap:
+                return
+
+            if remaining == 0:
+                key = tuple(entry.term.lower() for entry, _ in chosen)
+                found[key] = (
+                    line_resonance([profile for _, profile in chosen]),
+                    list(chosen),
+                )
+                return
+
+            options = [
+                pair
+                for pair in candidates
+                if pair[0].term.lower() not in unavailable
+                and pair[1].syllables <= remaining
+            ]
+
+            if not options:
+                return
+
+            # Weighted random ordering without replacement.
+            # Higher-weight words are more likely to be explored first.
+            weighted_options = []
+            for pair in options:
+                weight = 1.0 + self._word_weight(*pair)
+                key = self._random.random() ** (1.0 / weight)
+                weighted_options.append((key, pair))
+
+            weighted_options.sort(key=lambda item: item[0], reverse=True)
+
+            for _, pair in weighted_options:
+                search(
+                    chosen + [pair],
+                    remaining - pair[1].syllables,
+                    unavailable | {pair[0].term.lower()},
+                )
+
+                if len(found) >= candidate_cap:
+                    return
+
+        search([], target, set(used))
+
+        ranked = sorted(
+            found.values(),
+            key=lambda item: item[0],
+            reverse=True,
+        )
+        return [line for _, line in ranked[:limit]]
+
