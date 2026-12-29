@@ -7,6 +7,7 @@ from tokenroll import TokenRoller, load_rollers
 
 from haiku_you.composition.generator import HaikuGenerator
 from haiku_you.composition.recipes import get_composition_recipe
+from haiku_you.poetic_twist import twist_haiku
 from haiku_you.recipes.tokenroll import TokenRollPoolRecipe
 
 
@@ -26,6 +27,11 @@ def main() -> None:
         help="composition recipe to apply",
     )
     parser.add_argument("--pool-id", help="optional pool name (for a single source)")
+    parser.add_argument(
+        "--poetic-twist",
+        action="store_true",
+        help="apply a conservative poetic transformation to the final line",
+    )
     args = parser.parse_args()
 
     paths = [Path(item) for item in args.sources]
@@ -54,6 +60,8 @@ def main() -> None:
         pool_id = args.pool_id if args.pool_id and len(rolls) == 1 else roll.name
         pool = adapter.build(roll, pool_id=pool_id)
         haiku = generator.generate(pool, composition)
+        if args.poetic_twist:
+            haiku = twist_haiku(haiku)
 
         if roll.url and roll.url not in printed_urls:
             if index:

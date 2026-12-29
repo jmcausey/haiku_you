@@ -41,16 +41,6 @@ haiku_you \
 
 The request is fetched once. haiku_you prints the final scraped URL once, followed by the generated responses. Consumer names are omitted so the output is suitable for piping or saving as a clean text response.
 
-For example, the output shape is:
-
-```text
-https://www.poetry.com/random.php
-
-first generated response
-
-second generated response
-```
-
 Choose a composition style:
 
 ```bash
@@ -61,11 +51,31 @@ haiku_you \
   --recipe playful
 ```
 
+## Poetic twist
+
+The optional `--poetic-twist` flag applies a separate, conservative language transformation after composition:
+
+```bash
+haiku_you --recipe ambiguous --poetic-twist \
+  examples/poetry_com_request.roller \
+  examples/poetry_com_poem.roller \
+  examples/poetry_com_comments.roller
+```
+
+The first rule recognizes an ending such as `day remembers the and` and turns it into `day remembers the end`. It only examines the final word of the final line, preserves punctuation and capitalization, and leaves nonmatching text unchanged. The original Haiku object is not modified; the transformed copy records whether a twist was applied in its `instructions` metadata.
+
+This is an initial rule-based experiment, not a general spelling corrector or semantic rewriting system. Additional near-word and sound-based transformations can be added as independently tested rules.
+
 ## Python API
 
 ```python
 from tokenroll import load_rollers
-from haiku_you import HaikuGenerator, TokenRollPoolRecipe, get_composition_recipe
+from haiku_you import (
+    HaikuGenerator,
+    TokenRollPoolRecipe,
+    get_composition_recipe,
+    twist_haiku,
+)
 
 rolls = load_rollers([
     "examples/poetry_com_request.roller",
@@ -75,12 +85,12 @@ rolls = load_rollers([
 
 adapter = TokenRollPoolRecipe()
 generator = HaikuGenerator()
-recipe = get_composition_recipe("observational")
+recipe = get_composition_recipe("ambiguous")
 
 for roll in rolls:
     pool = adapter.build(roll)
     haiku = generator.generate(pool, recipe)
-    print(roll.url)
+    haiku = twist_haiku(haiku)
     print(haiku.text)
 ```
 
