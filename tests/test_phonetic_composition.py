@@ -4,6 +4,7 @@ import pronouncing
 
 from haiku_you.composition.generator import HaikuGenerator
 from haiku_you.composition.recipes import get_composition_recipe
+from haiku_you.composition.phonetics import line_resonance, profile_word
 from haiku_you.pools import Pool, PoolEntry
 
 
@@ -16,8 +17,8 @@ class PhoneticCompositionTests(unittest.TestCase):
             ("morning", 2), ("tender", 2), ("thunder", 2), ("petal", 2),
             ("shadow", 2), ("feather", 2), ("ocean", 2), ("island", 2),
             ("lilac", 2), ("lullaby", 3), ("meadow", 2), ("marble", 2),
-            ("lantern", 2), ("orchid", 2), ("velour", 2), ("autumn", 2),
-            ("music", 2), ("cinder", 2), ("satin", 2), ("rainbow", 2),
+            ("lantern", 2), ("orchid", 2), ("mist", 1), ("autumn", 2),
+            ("music", 2), ("snow", 1), ("satin", 2), ("dawn", 1),
         ]
         self.pool = Pool(
             pool_id="sound-source",
@@ -57,6 +58,11 @@ class PhoneticCompositionTests(unittest.TestCase):
             for seed in range(8)
         }
         self.assertGreater(len(poems), 1)
+
+    def test_line_resonance_scores_empty_and_populated_lines(self):
+        self.assertEqual(line_resonance([]), 0.0)
+        line = [profile_word("silver"), profile_word("whisper")]
+        self.assertGreater(line_resonance(line), 0.0)
 
     def test_insufficient_source_vocabulary_has_clear_error(self):
         small = Pool(

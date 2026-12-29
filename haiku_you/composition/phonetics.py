@@ -65,75 +65,40 @@ def word_resonance(profile: SoundProfile) -> float:
     consonant_variety = len(set(profile.consonants)) / max(1, len(profile.consonants))
     return 1.2 * stress_balance + 0.8 * vowel_variety + 0.5 * consonant_variety
 
-    def _line_candidates(
-        self,
-        candidates: list[tuple[PoolEntry, SoundProfile]],
-        target: int,
-        used: set[str],
-        limit: int,
-    ) -> list[list[tuple[PoolEntry, SoundProfile]]]:
-        """Find valid lines, exploring candidates in weighted random order."""
-        found: dict[
-            tuple[str, ...],
-            tuple[float, list[tuple[PoolEntry, SoundProfile]]],
-        ] = {}
 
-        # Gather more candidates than the final limit so resonance
-        # scoring has a meaningful selection to rank.
-        candidate_cap = max(limit * 20, 360)
+def line_resonance(profiles: list[SoundProfile]) -> float:
+    """Score a line for intrinsic, adjacent, and overall sound texture."""
+    if not profiles:
+        return 0.0
 
-        def search(
-            chosen: list[tuple[PoolEntry, SoundProfile]],
-            remaining: int,
-            unavailable: set[str],
-        ) -> None:
-            if len(found) >= candidate_cap:
-                return
+    score = sum(word_resonance(profile) for profile in profiles)
 
-            if remaining == 0:
-                key = tuple(entry.term.lower() for entry, _ in chosen)
-                found[key] = (
-                    line_resonance([profile for _, profile in chosen]),
-                    list(chosen),
-                )
-                return
+    # Assonance rewards shared vowel sounds between neighboring words.
+    # Alliteration rewards repeated initial letters, a useful approximation
+    # for words that lack a CMU pronunciation.
+    for previous, current in zip(profiles, profiles[1:]):
+        shared_vowels = set(previous.vowels) & set(current.vowels)
+        if shared_vowels:
+            score += 0.35 * len(shared_vowels)
 
-            options = [
-                pair
-                for pair in candidates
-                if pair[0].term.lower() not in unavailable
-                and pair[1].syllables <= remaining
-            ]
+        previous_initial = re.sub(r"[^a-z']", "", previous.word.lower())[:1]
+        current_initial = re.sub(r"[^a-z']", "", current.word.lower())[:1]
+        if previous_initial and previous_initial == current_initial:
+            score += 0.45
 
-            if not options:
-                return
+        if previous.stress and current.stress:
+            score += 0.2 * sum(
+                1.0 - abs(left - right)
+                for left, right in zip(previous.stress, current.stress)
+            )
 
-            # Weighted random ordering without replacement.
-            # Higher-weight words are more likely to be explored first.
-            weighted_options = []
-            for pair in options:
-                weight = 1.0 + self._word_weight(*pair)
-                key = self._random.random() ** (1.0 / weight)
-                weighted_options.append((key, pair))
+    all_consonants = tuple(
+        consonant
+        for profile in profiles
+        for consonant in profile.consonants
+    )
+    if all_consonants:
+        score += 0.5 * len(set(all_consonants)) / len(all_consonants)
 
-            weighted_options.sort(key=lambda item: item[0], reverse=True)
-
-            for _, pair in weighted_options:
-                search(
-                    chosen + [pair],
-                    remaining - pair[1].syllables,
-                    unavailable | {pair[0].term.lower()},
-                )
-
-                if len(found) >= candidate_cap:
-                    return
-
-        search([], target, set(used))
-
-        ranked = sorted(
-            found.values(),
-            key=lambda item: item[0],
-            reverse=True,
-        )
-        return [line for _, line in ranked[:limit]]
+    return score
 

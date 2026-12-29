@@ -106,30 +106,40 @@ class HaikuGenerator:
             raise ValueError("Phonetic composition needs at least three usable source words.")
 
         best: tuple[float, list[list[tuple[PoolEntry, SoundProfile]]]] | None = None
-        for _ in range(24):
-            used: set[str] = set()
-            poem: list[list[tuple[PoolEntry, SoundProfile]]] = []
-            for target in (5, 7, 5):
-                options = self._line_candidates(candidates, target, used, limit=18)
-                if not options:
-                    poem = []
-                    break
-                poem.append(self._random.choice(options[: min(5, len(options))]))
-                used.update(entry.term.lower() for entry, _ in poem[-1])
-            if len(poem) != 3:
-                continue
-            score = sum(line_resonance([p for _, p in line]) for line in poem)
-            patterns = [
-                tuple(value for _, profile in line for value in profile.stress)
-                for line in poem
-            ]
-            if len(set(patterns)) > 1:
-                score += 0.75
-            endings = [line[-1][1].rhyme for line in poem]
-            if endings[0] and endings[2] and endings[0] == endings[2]:
-                score += 0.35
-            if best is None or score > best[0]:
-                best = (score, poem)
+        first_options = self._line_candidates(candidates, 5, set(), limit=18)
+        for first in first_options:
+            first_used = {entry.term.lower() for entry, _ in first}
+            second_options = self._line_candidates(
+                candidates, 7, first_used, limit=18
+            )
+            for second in second_options:
+                used = first_used | {
+                    entry.term.lower() for entry, _ in second
+                }
+                third_options = self._line_candidates(
+                    candidates, 5, used, limit=18
+                )
+                for third in third_options:
+                    poem = [first, second, third]
+                    score = sum(
+                        line_resonance([p for _, p in line])
+                        for line in poem
+                    )
+                    patterns = [
+                        tuple(
+                            value
+                            for _, profile in line
+                            for value in profile.stress
+                        )
+                        for line in poem
+                    ]
+                    if len(set(patterns)) > 1:
+                        score += 0.75
+                    endings = [line[-1][1].rhyme for line in poem]
+                    if endings[0] and endings[2] and endings[0] == endings[2]:
+                        score += 0.35
+                    if best is None or score > best[0]:
+                        best = (score, poem)
 
         if best is None:
             available = sum(profile.syllables for _, profile in candidates)
@@ -166,6 +176,7 @@ class HaikuGenerator:
         limit: int,
     ) -> list[list[tuple[PoolEntry, SoundProfile]]]:
         found: dict[tuple[str, ...], tuple[float, list[tuple[PoolEntry, SoundProfile]]]] = {}
+        failed_states: set[tuple[int, frozenset[str]]] = set()
         visits = 0
 
         def search(
@@ -175,7 +186,7 @@ class HaikuGenerator:
         ) -> None:
             nonlocal visits
             visits += 1
-            if visits > 650:
+            if visits > 6500 or len(found) >= limit * 8:
                 return
             if remaining == 0:
                 key = tuple(entry.term.lower() for entry, _ in chosen)
@@ -184,30 +195,38 @@ class HaikuGenerator:
                     list(chosen),
                 )
                 return
+            state = (remaining, frozenset(unavailable))
+            if state in failed_states:
+                return
             options = [
                 pair for pair in candidates
                 if pair[0].term.lower() not in unavailable
                 and pair[1].syllables <= remaining
             ]
             if not options:
+                failed_states.add(state)
                 return
-            sample_count = min(10, len(options))
-            sampled: list[tuple[PoolEntry, SoundProfile]] = []
-            for _ in range(sample_count * 2):
-                weights = [1.0 + self._word_weight(entry, profile) for entry, profile in options]
-                picked = self._random.choices(options, weights=weights, k=1)[0]
-                if picked not in sampled:
-                    sampled.append(picked)
-                if len(sampled) == sample_count:
-                    break
-            for pair in sampled[:7]:
+
+            weighted_options = [
+                (
+                    self._random.random() ** (1.0 / (1.0 + self._word_weight(*pair))),
+                    pair,
+                )
+                for pair in options
+            ]
+            weighted_options.sort(key=lambda item: item[0], reverse=True)
+
+            found_before = len(found)
+            for _, pair in weighted_options:
                 search(
                     chosen + [pair],
                     remaining - pair[1].syllables,
                     unavailable | {pair[0].term.lower()},
                 )
-                if visits > 650:
+                if visits > 6500 or len(found) >= limit * 8:
                     break
+            if len(found) == found_before:
+                failed_states.add(state)
 
         search([], target, set(used))
         ranked = sorted(found.values(), key=lambda item: item[0], reverse=True)
